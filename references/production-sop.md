@@ -799,15 +799,15 @@ python '<当前质检Skill的绝对路径>/scripts/implementation_review.py' '<�
 |QA12|Git remotes/tags/reflog 与答案线索清理|V01/V05|
 |QA13|B/R 全正式 seed、可比与真实改善|V08–V10|
 |QA14|合法后续方向、非饱和参考|P1/V10|
-|QA15|**检查资源估算是否有依据**；是否**强制上限**由平台版本决定 —— 教程 v0.3.8 L16/L125 明确 QA15 查资源估算（完整单轮 ≤2h / ≤8 张 H20·L20 / ≤64 核），而 v0.3.2 快照写「固定跳过平台资源上限」。两种读法都可能，故**不预设**：按有依据准备，超限时按 V07 说明理由|完整要求仍按 V07 和平台复核|
+|QA15|**有依据的资源估算即可通过**（教程 V4 L18/L294；review_skill 0.3.10 `runtime-integrity.md:82` 与 `source-alignment.md:38` 已明确「替代历史跳过 QA15」）：完整单轮 ≤2h、≤8 张 H20/L20、≤64 核 CPU。**按 Agent / Verifier 各自有效配置**核对：CPU 题不增加 GPU，GPU 题只用 H20（优先）或 L20；结合已有 B/R 日志、轨迹与方法规模给估算，有来源且符合上限即通过，**不要求逐轮配额或型号认证**。明确超限、CPU 题申请 GPU、不支持卡型、旧卡成绩冒充新卡实测 → fail；估算或换卡影响有具体缺口 → manual|V07；换卡只复核受影响的成绩/耗时/标定|
 |QA16|两条各自有效 10h 或完整 7h 例外|V11|
-|QA17|Harbor H01–H06，尤其双镜像与最终 NOP|V01/V02/V06/V13|
-|QA18|两条真实独立轨迹及方法演进|V11|
+|QA17|Harbor H01–H06，尤其双镜像与最终 NOP；**正式运行目录直属禁止四种 Compose 文件名（不豁免）；每 sandbox 单容器、不部署额外工作环境**|V01/V02/V06/V13；部署口径见规则 37/38|
+|QA18|两条真实独立轨迹及方法演进；**Agent 自行违反额外环境限制记在本项，不自动归为作者缺陷**|V11|
 |QA19|随机题面 seed 与有效提升阈值说明|P1/V01/V10；确定性说明不适用|
 |QA20|可改范围、网络与工具政策|V01/V05|
-|QA21|轨迹/标注/摘要 JSON 合法且交叉一致；**且 run_summary 的 `task_binding` 记 `hash_profile` + `task_content_sha256`**（教程 v0.3.8 L18/L892：范围固定为 `environment/`、`task.toml`、`tests/`、`instruction.md` 四项，目录内全量递归）|V11/V12/V14；指纹用平台 `scripts/task_fingerprint.py`（不在本仓库）|
+|QA21|轨迹/标注/摘要 JSON 合法且交叉一致；**且 run_summary 的 `task_binding` 记 `hash_profile` + `task_content_sha256`**（教程 V4 L20/L927-934：范围固定为 `environment/`、`task.toml`、`tests/`、`instruction.md` 四项，目录内全量递归含隐藏文件与空目录）。算法见规则 36：递归键排序的规范 JSON 再取 SHA-256；实现随 review_skill 0.3.10 分发（`scripts/task_fingerprint.py`）|V11/V12/V14；缺字段 manual，哈希冲突 fail|
 
-官方静态检查不强制本文所有负向探针，也不认证完整物理隔离、GPU 上限或 12h 压测。**无论 QA15 是否强制上限，资源要求本身都不被取消** —— 差异只在「机检会不会拦」，不在「要不要满足」；按有依据准备、超限时留痕说明，两种读法下都成立。QA19 的静态范围不强制题面增加全部 replicate 字段，但正式协议已声明的重复/seed 仍必须完整交付。
+官方静态检查不强制本文所有负向探针，也不认证完整物理隔离、GPU 上限或 12h 压测。**QA15 的口径已由 V4 关闭**：有依据的估算 + 不超上限即通过，不要求逐轮配额证明；「跳过 QA15」是 0.3.2 时代的旧说法，已被 `source-alignment.md:38` 显式取代。QA19 的静态范围不强制题面增加全部 replicate 字段，但正式协议已声明的重复/seed 仍必须完整交付。
 
 ## 11. P8：材料整理、打包与平台提交
 

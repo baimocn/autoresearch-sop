@@ -1033,6 +1033,11 @@ for chunk in raw.split("### FILE ")[1:]: ...
 - [ ] 工作区是从 `starter/` 复制的吗？hard_gate 必需件**都在 starter 里**吗？（L25）
 - [ ] 远端取回的证据**校验过字节数**吗？（空串 ≠ 空文件，L26）
 - [ ] 要改的是"文字"还是"判断"？改判断先问；产出填表件先确认**载体形态**（L27）
+- [ ] `environment/` 与 `tests/` **直属位置**有没有 `docker-compose.yaml` / `docker-compose.yml` / `compose.yaml` / `compose.yml`？（有就 fail，Dockerfile 并存也不豁免；**不递归**，规则 37）
+- [ ] `gpu_types` 含 H20 或 L20 吗？（**混合列表放行**，一项都不含才 fail；CPU 题两侧 `gpus=0` 且删除该字段，L34/规则 39）
+- [ ] task.toml 里有没有 `storage_mb` / `no-network` / `allowlist`？（内场不支持，本批不接收以磁盘限额为必要条件的题，规则 35）
+- [ ] 返修后**先跑官方前检** `check_package.py`，拿到 0 ERROR 再上传吗？（不要只看自家门禁，L35）
+- [ ] `run_summary.task_binding` 的两个字段填了吗？**用 `task_fingerprint.py` 实算**，不是手抄示例值吗？（规则 36）
 
 ---
 
@@ -1419,3 +1424,107 @@ python tools/push_via_api.py --repo o/r --branch master --repo-root /path/to/rep
 > **未核实项（如实声明）**：教程引用的 `scripts/task_fingerprint.py`（QA21 的算法实现）不在本仓库，
 > 其算法定义无法核对，故规则 36 只写「要交什么」，不写「怎么算」。
 > QA15 的确切口径同样需要平台当前 `autoresearch-task-qa` 才能定论。
+
+---
+
+## L34 ★★★ 同一批官方资产会互相矛盾：教程放宽混合 GPU 列表，同期脚本仍按 `any()` 判死（2026-10-21 教程 V4 对照实录）
+
+> 来源：拿《AutoResearch 专家线下标注教程V4》（2026-10-15）与
+> 《返修格式自检与完整包交付规范（2026-10-20）》逐条对照，并实测两份随包工具。
+
+### 症状（同一输入，两个相反的结论）
+
+`gpu_types = ["H20", "RTX 3080 Ti"]`：
+
+| 资产 | 判据代码 | 结论 |
+|---|---|---|
+| `check_package.py` v1.2.1 L433 | `not ({...} & CFG_GPU_TYPES)` — 交集为空才报错 | **PASS**（另发 INFO） |
+| `review_skill-0.3.10/deployment_review.py:81` | `any(v not in GPU_TYPES)` | **FAIL** |
+| `review_skill-0.3.10/resource_review.py:108` | 同上 `any()` | **FAIL** |
+
+教程 L18 的正文是明确的：
+
+> 「原配置的 `gpu_types` 同时列出其他型号时，只要已允许 H20 或 L20，
+> 且实际内场运行选用 H20（prefer）或 L20，**就不因列表中还有其他候选型号而判为不合格**。」
+
+### 根因
+
+**不是笔误，是同一批资产的不同构件没有同步。** 规范 L128 自己写明：
+
+> 「这是依据最新教程对 **3.10 旧混合卡型规则**的兼容修正，不代表本脚本替代 3.10 全部 21 项质检。」
+
+也就是说，规范的作者**知道** 3.10 脚本更严，并明确选择了教程口径；
+3.10 的 `any()` 是脚本没跟上，不是判据本身。
+
+### 修法
+
+1. **判据取「正文 + 规范的自我说明」，不取脚本**。脚本是正文的实现件，
+   实现件滞后于正文时以正文为准。
+2. **把矛盾显式记录在案**，不静默选边。否则下一个人读到 3.10 脚本，
+   会以为你的交集实现是错的，然后又改回去。
+3. **不要改上游脚本**。改了会破坏漂移基线（`upstream-baseline.json`），
+   而且下次同步上游时又会被覆盖回 `any()` —— 差异记录在文档里才是可持续的。
+4. 判据落地时**同时保留两侧信息**：交集非空 → PASS，但 detail 必须写明
+   「候选列表另含 X；实际内场必须选 H20 优先或 L20」。放行不等于放任。
+
+> **★ 教训：官方资产不是单一真源。当两份官方文件对同一输入给出相反结论时，
+> 先找哪一份**自述**知道这个差异 —— 自述者通常是较新的那一方。**
+
+---
+
+## L35 ★★★ 平台自己的脚手架会生成违反平台规则的题包：4 个官方 ERROR，所有下游门禁全绿（2026-10-21 实录）
+
+> 来源：用本平台的 `scaffoldTaskTemplate()` 生成一个空题包，
+> 直接跑官方 `check_package.py` v1.2.1。
+
+### 症状
+
+```
+{"decision": "FAIL", "counts": {"ERROR": 4, ...}, "exit_code": 1}
+- [CFG_STORAGE_UNSUPPORTED] agent环境启动阶段声明 storage_mb
+- [CFG_STORAGE_UNSUPPORTED] verifier环境启动阶段声明 storage_mb
+- [CFG_NETWORK_UNSUPPORTED] agent执行阶段声明 network_mode=no-network
+- [CFG_NETWORK_UNSUPPORTED] verifier执行阶段声明 network_mode=no-network
+```
+
+而平台自己的 `npm run check` **全部通过**（154 项 selftest + 各消融）。
+
+### 根因（两层，缺一不可）
+
+1. **模板写入了内场不支持的字段**：`storage_mb = 32768/102400`、
+   `[agent]/[verifier] network_mode = "no-network"`。
+2. **门禁判的是「Harbor 能不能解析」，不是「内场会不会执行」**。
+   `G2.2` 检查 `network_mode` 是否是合法枚举 —— `no-network` 完全合法，
+   于是 PASS。而内场的真实行为是「warning 后降级为联网」。
+
+**原生合法 ≠ 内场生效。** 这正是教程反复强调的那句话，但模板和门禁
+都没按它实现 —— 因为它们由同一批人写，共享同一个盲区。
+
+### 为什么测试没抓到
+
+自检里的合规 fixture `contract038()` **本身也写着 `network_mode: 'no-network'`**。
+测试断言「这个 fixture 全 PASS」，于是模板、门禁、测试三者互相印证同一个错误。
+**这是最危险的一类：闭环自证。**
+
+### 修法
+
+1. **模板不生成未支持字段**，并在注释里写明为什么没有（防止下一个人加回来）。
+2. **新增门禁检查** `G15.5`（storage_mb）/ `G15.6`（禁网/白名单），
+   放在 M5 打包门而不是 M3 契约门 —— 构建期字段还没填完，M3 会把「还没填」当阻塞。
+3. **修掉 fixture 里的同一个错误**。fixture 必须代表**合规**，
+   否则测试在给错误盖章。
+4. **验收用外部工具，不用自己的门禁**：用官方 `check_package.py` 跑一遍脚手架产物，
+   要求 `0 ERROR`。自校验不得与写入路径同源。
+
+> **★ 教训：当「模板 / 门禁 / 测试」由同一方维护时，三者会一起错。
+> 必须有一个**外部**裁判（这里是官方前检脚本）参与验收，否则闭环自证永远发现不了。**
+
+### 可复用判据
+
+```bash
+# 1. 用脚手架生成空题包
+node -e "import('./lib/scaffold.js').then(m=>{...})"
+# 2. 用官方脚本跑（不看自己的门禁）
+python3.11 check_package.py <生成的包> --out <包外目录>
+# 3. 要求 0 ERROR；有 ERROR 说明模板本身违反规则
+```
